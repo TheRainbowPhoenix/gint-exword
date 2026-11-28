@@ -269,13 +269,15 @@ set(SOURCES
   src/touch/driver.c
 )
 
+# EX-word handles the source list in src/exword/CMakeLists.txt and returns
+# early. Append QR sources BEFORE that dispatch, not after it.
+if(GINT_CRASH_QR)
+  list(APPEND SOURCES src/kernel/crash-qr.c src/kernel/qrcodegen.c)
+endif()
+
 if("${FXSDK_PLATFORM_LONG}" STREQUAL "exword")
   add_subdirectory(src/exword)
   return()
-endif()
-
-if(GINT_CRASH_QR)
-  list(APPEND SOURCES src/kernel/crash-qr.c src/kernel/qrcodegen.c)
 endif()
 
 set(ASSETS_FX src/font5x7.png src/gdb/icons-i1msb.png)
