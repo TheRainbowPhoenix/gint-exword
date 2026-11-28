@@ -199,6 +199,12 @@ GNORETURN static void gint_default_panic(GUNUSED uint32_t code)
 	bool has_released = false;
 
 	while(1) {
+		/* EX-word's weak keyboard hook can be unavailable during a panic.
+		   Never cause a second TLB miss at kd+8 and hide the original PC. */
+		if(kd == NULL) {
+			sleep();
+			continue;
+		}
 		while(_WEAK_keydev_unqueue_event(kd).type != KEYEV_NONE) {}
 
 		bool exit = _WEAK_keydev_keydown(kd, KEY_EXIT);
