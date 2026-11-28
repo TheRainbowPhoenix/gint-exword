@@ -51,12 +51,12 @@ bool gint_crash_draw(uint32_t code)
 		put32(&n, DMA.DMA0.SAR);
 		put32(&n, DMA.DMA0.DAR);
 		put32(&n, DMA.DMA0.TCR);
-		put32(&n, DMA.DMA0.CHCR);
+		put32(&n, DMA.DMA0.CHCR.lword);
 		put32(&n, DMA.DMA1.SAR);
 		put32(&n, DMA.DMA1.DAR);
 		put32(&n, DMA.DMA1.TCR);
-		put32(&n, DMA.DMA1.CHCR);
-		put32(&n, DMA.OR);
+		put32(&n, DMA.DMA1.CHCR.lword);
+		put32(&n, DMA.OR.word);
 		#undef DMA
 	}
 
