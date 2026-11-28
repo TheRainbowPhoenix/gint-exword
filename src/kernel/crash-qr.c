@@ -13,11 +13,12 @@
 #define QR_BUFFER qrcodegen_BUFFER_LEN_FOR_VERSION(QR_VERSION)
 
 GVISIBLE GUSED volatile uint32_t gint_crash_context[25];
-static uint8_t temp[QR_BUFFER], qr[QR_BUFFER];
+/* Build QR buffers on the panic stack: reserving them in .bss removes
+   more than 700 bytes from the tiny EX-word resident heap. */
 static bool busy;
 
 /* Wire format is explicitly big-endian, independent of struct layout. */
-static void put32(int *n, uint32_t v)
+static void put32(uint8_t temp[], int *n, uint32_t v)
 {
 	for(int shift = 24; shift >= 0; shift -= 8)
 		temp[(*n)++] = v >> shift;
@@ -35,28 +36,29 @@ bool gint_crash_draw(uint32_t code)
 	bool low = context && !(gint_crash_context[21] & (1u << 29));
 	bool dma = code == 0x1020 && isSH4();
 
+	uint8_t temp[QR_BUFFER], qr[QR_BUFFER];
 	int n = 0;
-	put32(&n, 0x47435231); /* GCR1 */
-	put32(&n, (context ? 1 : 0) | (low ? 2 : 0) | (dma ? 4 : 0));
-	put32(&n, GINT_HASH);
-	put32(&n, gint[HWCALC]);
-	put32(&n, gint[HWMPU]);
-	put32(&n, code);
+	put32(temp, &n, 0x47435231); /* GCR1 */
+	put32(temp, &n, (context ? 1 : 0) | (low ? 2 : 0) | (dma ? 4 : 0));
+	put32(temp, &n, GINT_HASH);
+	put32(temp, &n, gint[HWCALC]);
+	put32(temp, &n, gint[HWMPU]);
+	put32(temp, &n, code);
 	if(context) {
 		for(int i = 0; i < 24; i++)
-			put32(&n, i < 8 && !low ? 0 : gint_crash_context[i]);
+			put32(temp, &n, i < 8 && !low ? 0 : gint_crash_context[i]);
 	}
 	if(dma) {
 		#define DMA SH7305_DMA
-		put32(&n, DMA.DMA0.SAR);
-		put32(&n, DMA.DMA0.DAR);
-		put32(&n, DMA.DMA0.TCR);
-		put32(&n, DMA.DMA0.CHCR.lword);
-		put32(&n, DMA.DMA1.SAR);
-		put32(&n, DMA.DMA1.DAR);
-		put32(&n, DMA.DMA1.TCR);
-		put32(&n, DMA.DMA1.CHCR.lword);
-		put32(&n, DMA.OR.word);
+		put32(temp, &n, DMA.DMA0.SAR);
+		put32(temp, &n, DMA.DMA0.DAR);
+		put32(temp, &n, DMA.DMA0.TCR);
+		put32(temp, &n, DMA.DMA0.CHCR.lword);
+		put32(temp, &n, DMA.DMA1.SAR);
+		put32(temp, &n, DMA.DMA1.DAR);
+		put32(temp, &n, DMA.DMA1.TCR);
+		put32(temp, &n, DMA.DMA1.CHCR.lword);
+		put32(temp, &n, DMA.OR.word);
 		#undef DMA
 	}
 
