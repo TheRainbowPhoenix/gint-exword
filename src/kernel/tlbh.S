@@ -59,10 +59,12 @@ panic:
 	/* Otherwise, or if there is no MMU, panic by defaulting to the
 	   exception handler (the TLB miss may still be resolved by a panic
 	   handler) */
+	#if ! NOMMU
 	lds.l	@r15+, macl
 	lds.l	@r15+, mach
 	ldc.l	@r15+, gbr
 	lds.l	@r15+, pr
+	#endif
 
 	stc	vbr, r0
 	mov	#1, r1
