@@ -22,6 +22,11 @@ keydev_t *keydev_std(void)
     keysc_prepare();
     return &exword_keyboard;
 }
+/* Expose the real EX-word keyboard to the panic screen. Without this
+   alias exch.c uses its NULL-returning weak fallback and crashes again
+   while trying to empty the event queue, concealing the original fault. */
+__attribute__((alias("keydev_std")))
+keydev_t *_WEAK_keydev_std(void);
 
 static void keysc_scan(uint8_t scan[12])
 {
