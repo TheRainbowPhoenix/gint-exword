@@ -10,6 +10,13 @@ option(GINT_NO_OS_STACK "Do not use the OS stack as a memory pool (fx-CG only)")
 option(GINT_STATIC_GRAY "Use static memory instead of malloc for gray buffers (fx-9860G only)")
 option(GINT_KMALLOC_DEBUG "Enable debug functions for kmalloc")
 option(GINT_USB_DEBUG "Enable debug functions for the USB driver")
+# Keep QR optional for ordinary gint targets, but enable it on EX-word so
+# crashes in the installed Toybox resident are scannable by default.
+set(GINT_CRASH_QR_DEFAULT OFF)
+if(FXSDK_PLATFORM_LONG STREQUAL "exword")
+  set(GINT_CRASH_QR_DEFAULT ON)
+endif()
+option(GINT_CRASH_QR "Show binary QR crash reports on panic" ${GINT_CRASH_QR_DEFAULT})
 
 set(CMAKE_INSTALL_MESSAGE LAZY)
 
@@ -120,7 +127,7 @@ set(SOURCES
   src/intc/inth.s
   # Kernel
   src/kernel/exch.c
-  src/kernel/exch.s
+  src/kernel/exch.S
   src/kernel/hardware.c
   src/kernel/inth.S
   src/kernel/kernel.c
@@ -261,6 +268,12 @@ set(SOURCES
   src/touch/touch.c
   src/touch/driver.c
 )
+
+# EX-word handles the source list in src/exword/CMakeLists.txt and returns
+# early. Append QR sources BEFORE that dispatch, not after it.
+if(GINT_CRASH_QR)
+  list(APPEND SOURCES src/kernel/crash-qr.c src/kernel/qrcodegen.c)
+endif()
 
 if("${FXSDK_PLATFORM_LONG}" STREQUAL "exword")
   add_subdirectory(src/exword)

@@ -10,6 +10,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef GINT_CRASH_QR
+#include "crash-qr.h"
+#endif
+
 void __Reset(void);
 
 #define dprint(x, y, ...) dprint(x, y, C_BLACK, __VA_ARGS__)
@@ -57,6 +61,13 @@ GNORETURN static void gint_default_panic(GUNUSED uint32_t code)
 
 	uint32_t SGR = 0xffffffff;
 	if(isSH4()) __asm__("stc sgr, %0" : "=r"(SGR));
+
+#ifdef GINT_CRASH_QR
+    /* QR rendering is opt-in per build; retain the text fallback when
+       QR generation fails (including an invalid register snapshot). */
+    if(gint_crash_draw(code))
+        goto panic_display;
+#endif
 
 	dfont(NULL);
 
@@ -192,6 +203,9 @@ GNORETURN static void gint_default_panic(GUNUSED uint32_t code)
     }
 	#endif
 
+#ifdef GINT_CRASH_QR
+panic_display:
+#endif
 	_WEAK_dupdate();
 
 	/* Make sure relevant keys are released before taking in events; we don't
@@ -237,6 +251,10 @@ int (*gint_exc_catcher)(uint32_t code) = NULL;
 /* gint_panic(): Panic handler function */
 void gint_panic(uint32_t code)
 {
+#ifdef GINT_CRASH_QR
+    /* Manual software panics have no exception-entry register frame. */
+    gint_crash_context[24] = 0;
+#endif
 	gint_exc_panic(code);
 }
 
