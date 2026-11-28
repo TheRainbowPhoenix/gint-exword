@@ -62,10 +62,12 @@ GNORETURN static void gint_default_panic(GUNUSED uint32_t code)
 	uint32_t SGR = 0xffffffff;
 	if(isSH4()) __asm__("stc sgr, %0" : "=r"(SGR));
 
-	#ifdef GINT_CRASH_QR
-	if(gint_crash_draw(code))
-		goto panic_display;
-	#endif
+#ifdef GINT_CRASH_QR
+    /* QR rendering is opt-in per build; retain the text fallback when
+       QR generation fails (including an invalid register snapshot). */
+    if(gint_crash_draw(code))
+        goto panic_display;
+#endif
 
 	dfont(NULL);
 
@@ -201,9 +203,9 @@ GNORETURN static void gint_default_panic(GUNUSED uint32_t code)
     }
 	#endif
 
-	#ifdef GINT_CRASH_QR
+#ifdef GINT_CRASH_QR
 panic_display:
-	#endif
+#endif
 	_WEAK_dupdate();
 
 	/* Make sure relevant keys are released before taking in events; we don't
@@ -211,6 +213,12 @@ panic_display:
 	bool has_released = false;
 
 	while(1) {
+		/* EX-word's weak keyboard hook can be unavailable during a panic.
+		   Never cause a second TLB miss at kd+8 and hide the original PC. */
+		if(kd == NULL) {
+			sleep();
+			continue;
+		}
 		while(_WEAK_keydev_unqueue_event(kd).type != KEYEV_NONE) {}
 
 		bool exit = _WEAK_keydev_keydown(kd, KEY_EXIT);
@@ -222,8 +230,12 @@ panic_display:
 			abort();
 		if(has_released && menu)
 			gint_osmenu();
+		#if !GINT_OS_EX
 		if(has_released && f1 && f6)
 			__Reset();
+		#else
+		(void)f1; (void)f6;
+		#endif
 		if(!exit && !menu && !f1 && !f6)
 			has_released = true;
 
@@ -239,10 +251,10 @@ int (*gint_exc_catcher)(uint32_t code) = NULL;
 /* gint_panic(): Panic handler function */
 void gint_panic(uint32_t code)
 {
-	#ifdef GINT_CRASH_QR
-	/* Explicit software panics have no exception-entry frame. */
-	gint_crash_context[24] = 0;
-	#endif
+#ifdef GINT_CRASH_QR
+    /* Manual software panics have no exception-entry register frame. */
+    gint_crash_context[24] = 0;
+#endif
 	gint_exc_panic(code);
 }
 
