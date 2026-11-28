@@ -83,6 +83,9 @@
 /* GINT_USB_DEBUG: Selects whether USB debug functions are enabled */
 #cmakedefine GINT_USB_DEBUG
 
+/* GINT_CRASH_QR: Binary QR crash screen for unhandled exceptions */
+#cmakedefine GINT_CRASH_QR
+
 /* GINT_RENDER_DMODE: Selects whether the dmode override is available on
    rendering functions. */
 #define GINT_RENDER_DMODE (GINT_HW_FX || GINT_FX9860G_G3A)
