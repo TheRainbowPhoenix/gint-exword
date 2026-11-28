@@ -49,7 +49,7 @@ jobs:
           test -s /tmp/gint-exword/lib/libgint-edl.a
           # EX-word installs must carry the scannable crash screen by default.
           grep '^#define GINT_CRASH_QR' /tmp/gint-build/include/gint/config.h
-          sh-elf-nm --defined-only /tmp/gint-exword/lib/libgint-exword.a | grep -E ' _gint_crash_draw
+          sh-elf-nm --defined-only /tmp/gint-exword/lib/libgint-exword.a | grep _gint_crash_draw
           sh-elf-nm -g --defined-only /tmp/gint-exword/lib/libgint-edl.a > /tmp/gint-edl-symbols.txt
           ! grep -E ' [TDB] _(exword_entry|gint_kernel_install|mmu_exword_prepare)$' /tmp/gint-edl-symbols.txt
           sh-elf-nm /tmp/gint-exword/lib/libgint-exword.a | grep -E '_r61523_display_rect$'
