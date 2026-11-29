@@ -18,6 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify touch stabilizer on host
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror tests/exword_touch_filter_test.c -o /tmp/test-touch-filter
+          /tmp/test-touch-filter
+
       - name: Install fxSDK
         shell: bash
         run: |
