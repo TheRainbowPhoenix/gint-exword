@@ -91,6 +91,7 @@ void touch_exword_get_calibration(struct exword_touch_calibration *out);
 /* Restore OS pen/I2C configuration before returning from a hosted add-in. */
 void touch_exword_quit(void);
 void touch_exword_set_fast(int enabled);
+void touch_exword_set_stabilizer(int level);
 
 #endif /* GINT_HW_CP || GINT_HW_EX */
 
