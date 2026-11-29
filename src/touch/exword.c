@@ -68,6 +68,7 @@ static struct {
 	int last_x, last_y;
 	int down;
 	int rejected;
+	int pending, pending_x, pending_y;
 } touch_state;
 
 static void load_calibration(void)
@@ -292,7 +293,7 @@ void touch_exword_quit(void)
 	PEN_CTRL = saved_pen_ctrl;
 	IIC_INT = saved_iic_int;
 
-	touch_state.down = touch_state.rejected = 0;
+	touch_state.down = touch_state.rejected = touch_state.pending = 0;
 	touch_ready = 0;
 	touch_unlock();
 }
@@ -474,6 +475,21 @@ key_event_t touch_scan(void)
 
 		x = debug_scan.screen_x;
 		y = debug_scan.screen_y;
+		if(fast_touch && touch_state.down) {
+			int dx=x-touch_state.last_x, dy=y-touch_state.last_y;
+			if(dx < -96 || dx > 96 || dy < -96 || dy > 96) {
+				int px=x-touch_state.pending_x, py=y-touch_state.pending_y;
+				if(!touch_state.pending || px < -24 || px > 24 ||
+				   py < -24 || py > 24) {
+					touch_state.pending=1;
+					touch_state.pending_x=x;
+					touch_state.pending_y=y;
+					debug_scan.rejected_scans++;
+					return ev;
+				}
+			}
+		}
+		touch_state.pending=0;
 
 		if(!touch_state.down)
 			ev.type = KEYEV_TOUCH_DOWN;
@@ -487,6 +503,7 @@ key_event_t touch_scan(void)
 		}
 	}
 	else if(touch_state.down) {
+		touch_state.pending=0;
 		ev.type = KEYEV_TOUCH_UP;
 	}
 
