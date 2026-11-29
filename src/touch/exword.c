@@ -348,7 +348,7 @@ static int touch_axis_fast(uint8_t command, int tolerance,
 	if(a > b) { int t = a; a = b; b = t; }
 	if(b > c) { int t = b; b = c; c = t; }
 	if(a > b) { int t = a; a = b; b = t; }
-	if(b < low || b > high || (b-a > tolerance && c-b > tolerance))
+	if(a < low || c > high || c-a > tolerance)
 		return 0;
 	*value = b;
 	return 1;
@@ -405,7 +405,7 @@ key_event_t touch_scan(void)
 			int quick = fast_touch && attempt == 0;
 			int x_ok = quick ? touch_axis_fast(0xc4, 0x50, 10, 0xff5, &sample_x) :
 				touch_axis(0xc4, 0x50, 10, 0xff5, &sample_x);
-			int y_ok = iic_budget > 0 && (quick ?
+			int y_ok = x_ok && iic_budget > 0 && (quick ?
 				touch_axis_fast(0xd4, 0x70, 14, 0xff1, &sample_y) :
 				touch_axis(0xd4, 0x70, 14, 0xff1, &sample_y));
 			uint16_t discard;
@@ -442,9 +442,14 @@ key_event_t touch_scan(void)
 		if(!down && debug_scan.pen_down) {
 			debug_scan.rejected_scans++;
 			/* ROM32A: active-stroke terminates after repeated failures */
-			if(++touch_state.rejected < 2)
+			if(fast_touch || ++touch_state.rejected < 2)
 				return ev;
 		}
+	}
+
+	if(down && fast_touch && !pen_down()) {
+		debug_scan.pen_down = 0;
+		down = 0;
 	}
 
 	if(down) {
@@ -454,6 +459,10 @@ key_event_t touch_scan(void)
 		int y = normalize_raw(raw_y, calibration.y_offset, calibration.y_scale,
 			EX_Y_TARGET, touch_state.yflip);
 
+		if(fast_touch && (x < -8 || x >= DWIDTH + 8 || y < -8 || y >= DHEIGHT + 8)) {
+			debug_scan.rejected_scans++;
+			return ev;
+		}
 		debug_scan.raw_x = raw_x;
 		debug_scan.raw_y = raw_y;
 		debug_scan.mapped_x = x;
