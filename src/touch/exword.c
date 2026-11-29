@@ -32,6 +32,7 @@
 
 static struct exword_touch_debug debug_scan;
 static int touch_ready;
+static int fast_touch;
 static uint16_t saved_pen_ctrl;
 static uint8_t saved_iic_ctrl, saved_iic_int, saved_iic_low, saved_iic_high;
 static int iic_budget;
@@ -267,8 +268,14 @@ static void touch_prepare(void)
 	touch_unlock();
 }
 
+void touch_exword_set_fast(int enabled)
+{
+	fast_touch = !!enabled;
+}
+
 void touch_exword_quit(void)
 {
+	fast_touch = 0;
 	if(!touch_ready)
 		return;
 
@@ -326,6 +333,27 @@ static int filter_samples(uint16_t samples[5], int tolerance,
 	return avg >= 0;
 }
 
+static int touch_axis_fast(uint8_t command, int tolerance,
+	int low, int high, int *value)
+{
+	uint16_t discard, samples[3];
+	if(!touch_command(command) || !touch_read_word(&discard))
+		return 0;
+	for(int i = 0; i < 3; i++) {
+		if(!touch_read_word(&samples[i]))
+			return 0;
+		samples[i] >>= 4;
+	}
+	int a = samples[0], b = samples[1], c = samples[2];
+	if(a > b) { int t = a; a = b; b = t; }
+	if(b > c) { int t = b; b = c; c = t; }
+	if(a > b) { int t = a; a = b; b = t; }
+	if(b < low || b > high || (b-a > tolerance && c-b > tolerance))
+		return 0;
+	*value = b;
+	return 1;
+}
+
 static int touch_axis(uint8_t command, int tolerance,
 	int low, int high, int *value)
 {
@@ -374,9 +402,12 @@ key_event_t touch_scan(void)
 
 			touch_lock();
 			iic_budget = IIC_LIMIT;
-			int x_ok = touch_axis(0xc4, 0x50, 10, 0xff5, &sample_x);
-			int y_ok = iic_budget > 0 &&
-				touch_axis(0xd4, 0x70, 14, 0xff1, &sample_y);
+			int quick = fast_touch && attempt == 0;
+			int x_ok = quick ? touch_axis_fast(0xc4, 0x50, 10, 0xff5, &sample_x) :
+				touch_axis(0xc4, 0x50, 10, 0xff5, &sample_x);
+			int y_ok = iic_budget > 0 && (quick ?
+				touch_axis_fast(0xd4, 0x70, 14, 0xff1, &sample_y) :
+				touch_axis(0xd4, 0x70, 14, 0xff1, &sample_y));
 			uint16_t discard;
 			/* opportunity to re-enable PENIRQ */
 			if(iic_budget == 0)
@@ -402,6 +433,7 @@ key_event_t touch_scan(void)
 					raw_y = (raw_y + sample_y) / 2;
 				}
 				down = 1;
+				if(fast_touch) break;
 			}
 		}
 
