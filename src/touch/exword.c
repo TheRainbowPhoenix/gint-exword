@@ -67,6 +67,8 @@ static int pen_down(void)
 	return 1;
 }
 
+static int release_latched;
+
 static struct {
 	int xflip, yflip;
 	int last_x, last_y;
@@ -282,6 +284,12 @@ void touch_exword_set_fast(int enabled)
 	touch_state.rejected = 0;
 }
 
+void touch_exword_note_contact(void)
+{
+	if(touch_state.down && !pen_down())
+		release_latched = 1;
+}
+
 void touch_exword_set_stabilizer(int level)
 {
 	if(level < 0) level = 0;
@@ -313,6 +321,7 @@ void touch_exword_quit(void)
 
 	touch_state.down = touch_state.rejected = touch_state.pending = 0;
 	touch_state.last_good_tick = 0;
+	release_latched = 0;
 	touch_ready = 0;
 	touch_unlock();
 }
@@ -433,6 +442,12 @@ static key_event_t touch_reject(void)
 key_event_t touch_scan(void)
 {
 	touch_prepare();
+	if(release_latched) {
+		release_latched = 0;
+		debug_scan.valid = 0;
+		debug_scan.pen_down = 0;
+		return touch_release();
+	}
 	key_event_t ev = { .type = KEYEV_NONE };
 	int raw_x = 0, raw_y = 0, down = 0;
 
