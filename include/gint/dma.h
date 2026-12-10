@@ -43,6 +43,27 @@ typedef enum
 
 } dma_address_t;
 
+/* Values match the original QOAPlay SDK and SH7305 CHCR.RPT/RS. */
+typedef enum {
+    DMA_REPEAT_NONE=0, DMA_REPEAT_SARDAR=1, DMA_REPEAT_DAR=2,
+    DMA_REPEAT_SAR=3, DMA_RELOAD_SARDAR=5, DMA_RELOAD_DAR=6,
+    DMA_RELOAD_SAR=7,
+} dma_repeat_t;
+typedef enum {
+    DMA_MODE_EXTERNAL=0, DMA_MODE_AUTOREQ=4, DMA_MODE_DMARS=8,
+} dma_mode_t;
+
+/* Continuous repeat (channels 0..3), with a callback on half/end.
+   The callback can inspect CHCR.HE/TE and acknowledge them itself;
+   otherwise the driver acknowledges them on return. Stop before freeing
+   the buffer. Reload mode is not supported by this interface yet. */
+bool dma_transfer_repeat(int channel, dma_size_t size, uint blocks,
+    void const *src, dma_address_t src_mode, void *dst,
+    dma_address_t dst_mode, dma_repeat_t repeat, dma_mode_t mode,
+    uint8_t rid, bool halfint, gint_call_t callback);
+void dma_transfer_stop(int channel);
+
+
 /* dma_transfer_async(): Perform an asynchronous DMA data transfer
 
    This function starts a DMA data transfer and returns immediately. The

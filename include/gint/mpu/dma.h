@@ -64,6 +64,17 @@ typedef volatile struct
 
 } GPACKED(4) sh7305_dma_channel_t;
 
+/* Reload registers (channels 0..3), 16-byte stride. */
+typedef volatile struct {
+    uint32_t SARB, DARB, TCRB;
+    pad(4);
+} GPACKED(4) sh7305_dma_save_channel;
+
+/* DMARS pair: even channel in low byte, odd channel in high byte. */
+typedef union {
+    uint16_t word;
+} sh7305_dmars_t;
+
 /* sh7305_dma_t - DMA Controller */
 typedef volatile struct
 {
@@ -85,6 +96,14 @@ typedef volatile struct
 
 	sh7305_dma_channel_t DMA4;
 	sh7305_dma_channel_t DMA5;
+    pad(0x90);
+    sh7305_dma_save_channel DMAB0, DMAB1, DMAB2, DMAB3;
+    pad(0xea0);
+    sh7305_dmars_t DMARS0;
+    pad(2);
+    sh7305_dmars_t DMARS1;
+    pad(2);
+    sh7305_dmars_t DMARS2;
 
 } GPACKED(4) sh7305_dma_t;
 
