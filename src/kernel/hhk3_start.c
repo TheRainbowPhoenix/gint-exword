@@ -123,6 +123,7 @@ void *__realloc_c (void *ptr, size_t new_size) {
 	if (new_size + sizeof(size_t) + sizeof(void *) > *old_size_ptr) return ptr;
 
 	*((size_t *)ptr + new_size / 4) = *old_size_ptr - new_size - sizeof(size_t);
+	*old_size_ptr = new_size;
 	// let free handle the free list insert and merge
 	__free((char *)ptr + new_size + sizeof(size_t));
 
