@@ -17,6 +17,18 @@ typedef volatile sh7305_dma_channel_t channel_t;
 
 /* Callbacks for all channels */
 static gint_call_t dma_callbacks[6] = { 0 };
+static bool dma_repeating[6];
+static unsigned dma_generation[6];
+
+static sh7305_dma_save_channel *dma_backup(int channel)
+{
+    return channel < 4 ? (&DMA.DMAB0 + channel) : NULL;
+}
+
+static volatile uint16_t *dma_dmars(int channel)
+{
+    return (volatile uint16_t *)(0xfe009000 + 4*(channel/2));
+}
 /* Sleep blocking flags for all channels */
 static bool dma_sleep_blocking[6] = { 0 };
 /* ICS for dma_channel_wait() for all channels */
@@ -142,10 +154,86 @@ bool dma_transfer_async(int channel, dma_size_t size, uint blocks,
 	return true;
 }
 
+bool dma_transfer_repeat(int channel, dma_size_t size, uint blocks,
+    void const *src, dma_address_t src_mode, void *dst,
+    dma_address_t dst_mode, dma_repeat_t repeat, dma_mode_t mode,
+    uint8_t rid, bool halfint, gint_call_t callback)
+{
+    if((unsigned)channel >= 4 || !blocks || blocks > 0xffffff ||
+        repeat < DMA_REPEAT_SARDAR || repeat > DMA_REPEAT_SAR ||
+        (mode != DMA_MODE_DMARS && mode != DMA_MODE_EXTERNAL &&
+         mode != DMA_MODE_AUTOREQ) || (halfint && (blocks & 1)))
+        return false;
+    cpu_atomic_start();
+    if(dma_setup(channel, size, blocks, src, src_mode, dst, dst_mode, 1)) {
+        cpu_atomic_end();
+        return false;
+    }
+    channel_t *ch = dma_channel(channel);
+    sh7305_dma_save_channel *b = dma_backup(channel);
+    b->SARB = ch->SAR;
+    b->DARB = ch->DAR;
+    b->TCRB = blocks;
+    if(mode == DMA_MODE_DMARS) {
+        volatile uint16_t *r = dma_dmars(channel);
+        unsigned shift = 8*(channel&1);
+        *r = (*r & ~(0xffu<<shift)) | ((uint16_t)rid<<shift);
+    }
+    ch->CHCR.RS = mode;
+    ch->CHCR.RPT = repeat;
+    ch->CHCR.HIE = halfint;
+    dma_callbacks[channel] = callback;
+    dma_repeating[channel] = true;
+    dma_generation[channel]++;
+    /* Continuous peripheral requests must remain active during idle. */
+    dma_sleep_blocking[channel] = true;
+    sleep_block();
+    ch->CHCR.DE = 1;
+    cpu_atomic_end();
+    return true;
+}
+
+void dma_transfer_stop(int channel)
+{
+    channel_t *ch = dma_channel(channel);
+    if(!ch) return;
+    cpu_atomic_start();
+    ch->CHCR.DE = 0;
+    ch->CHCR.IE = 0;
+    ch->CHCR.HIE = 0;
+    ch->CHCR.HE = 0;
+    ch->CHCR.TE = 0;
+    ch->CHCR.RPT = 0;
+    if(dma_sleep_blocking[channel]) {
+        sleep_unblock();
+        dma_sleep_blocking[channel] = false;
+    }
+    dma_repeating[channel] = false;
+    dma_generation[channel]++;
+    dma_callbacks[channel] = GINT_CALL_NULL;
+    if(dma_wait_ics[channel])
+        cpu_csleep_cancel(dma_wait_ics[channel]);
+    cpu_atomic_end();
+}
+
 /* Interrupt handler for all finished DMA transfers */
 static void dma_interrupt_transfer_ended(int channel)
 {
 	channel_t *ch = dma_channel(channel);
+    if(dma_repeating[channel]) {
+        unsigned gen = dma_generation[channel];
+        bool half = ch->CHCR.HE;
+        bool end = ch->CHCR.TE;
+        if(!half && !end) return;
+        /* The original SDK exposes the flags to the callback. */
+        gint_call(dma_callbacks[channel]);
+        if(gen == dma_generation[channel]) {
+            if(half && ch->CHCR.HE) ch->CHCR.HE = 0;
+            if(end && ch->CHCR.TE) ch->CHCR.TE = 0;
+        }
+        return;
+    }
+    if(!ch->CHCR.TE) return;
 	ch->CHCR.IE = 0;
 	ch->CHCR.DE = 0;
 	ch->CHCR.TE = 0;
@@ -153,8 +241,10 @@ static void dma_interrupt_transfer_ended(int channel)
 	DMA.OR.AE = 0;
 	DMA.OR.NMIF = 0;
 
-	if(dma_sleep_blocking[channel])
+	if(dma_sleep_blocking[channel]) {
 		sleep_unblock();
+        dma_sleep_blocking[channel] = false;
+    }
 
 	/* Cancel any sleep operation that is synchronized with this interrupt */
 	if(dma_wait_ics[channel])
@@ -173,6 +263,8 @@ static void dma_channel_wait(int channel, bool foreign)
 {
 	channel_t *ch = dma_channel(channel);
 	if(!ch) return;
+    /* A continuous transfer has no final completion; stop it explicitly. */
+    if(!foreign && dma_repeating[channel]) return;
 
 	/* If interrupts are disabled or we don't own the device, spin-wait by
 	   checking either for TE to be set (Transfer Ended) or DE to be gone
@@ -310,8 +402,10 @@ static void unbind(void)
 	if(isSH3()) return;
 
 	/* Make sure all DMA transfers are finished before leaving gint */
-	for(int channel = 0; channel < 6; channel++)
-		dma_channel_wait(channel, false);
+	for(int channel = 0; channel < 6; channel++) {
+        if(dma_repeating[channel]) dma_transfer_stop(channel);
+        else dma_channel_wait(channel, false);
+    }
 }
 
 static bool hpowered(void)
@@ -348,6 +442,11 @@ static void hsave(dma_state_t *s)
 		s->ch[i].TCR        = ch->TCR;
 		s->ch[i].CHCR.lword = ch->CHCR.lword;
 	}
+    for(int i=0;i<4;i++) {
+        sh7305_dma_save_channel *b=dma_backup(i);
+        s->backup[i][0]=b->SARB; s->backup[i][1]=b->DARB; s->backup[i][2]=b->TCRB;
+    }
+    for(int i=0;i<3;i++) s->dmars[i]=*dma_dmars(i*2);
 	s->OR = DMA.OR.word;
 }
 
@@ -366,6 +465,11 @@ static void hrestore(dma_state_t const *s)
 		ch->TCR        = s->ch[i].TCR;
 		ch->CHCR.lword = s->ch[i].CHCR.lword;
 	}
+    for(int i=0;i<4;i++) {
+        sh7305_dma_save_channel *b=dma_backup(i);
+        b->SARB=s->backup[i][0]; b->DARB=s->backup[i][1]; b->TCRB=s->backup[i][2];
+    }
+    for(int i=0;i<3;i++) *dma_dmars(i*2)=s->dmars[i];
 	DMA.OR.word = s->OR;
 }
 
